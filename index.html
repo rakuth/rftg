@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CodeDrop</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+    background: #101114;
+    color: #eee;
+    font-family: Arial, sans-serif;
+    min-height: 100vh;
+}
+
+.container {
+    max-width: 950px;
+    margin: auto;
+    padding: 25px 18px;
+}
+
+header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 30px;
+}
+
+.logo {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -1px;
+}
+
+.logo span { color: #987cff; }
+
+.status {
+    font-size: 12px;
+    color: #aaa;
+}
+
+.panel {
+    background: #191a20;
+    border: 1px solid #292a32;
+    border-radius: 14px;
+    padding: 22px;
+    margin-bottom: 22px;
+}
+
+h2 {
+    font-size: 18px;
+    margin-bottom: 17px;
+}
+
+input, textarea {
+    width: 100%;
+    background: #101114;
+    border: 1px solid #33343e;
+    color: white;
+    padding: 14px;
+    border-radius: 9px;
+    outline: none;
+    font-size: 14px;
+    margin-bottom: 12px;
+}
+
+input:focus, textarea:focus {
+    border-color: #987cff;
+}
+
+textarea {
+    min-height: 230px;
+    resize: vertical;
+    font-family: Consolas, monospace;
+    line-height: 1.6;
+    white-space: pre;
+    overflow-x: auto;
+    tab-size: 4;
+}
+
+button {
+    border: none;
+    padding: 12px 17px;
+    border-radius: 8px;
+    background: #987cff;
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+button:hover { opacity: .85; }
+
+button:disabled {
+    opacity: .5;
+    cursor: wait;
+}
+
+.secondary { background: #30313a; }
+.delete { background: #49272d; color: #ff9999; }
+
+.actions, .record-actions {
+    display: flex;
+    gap: 9px;
+    flex-wrap: wrap;
+}
+
+.hint {
+    color: #85858f;
+    font-size: 12px;
+    line-height: 1.5;
+    margin-bottom: 12px;
+}
+
+#message {
+    font-size: 13px;
+    color: #b7a3ff;
+    margin-top: 12px;
+    overflow-wrap: anywhere;
+}
+
+.records {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+}
+
+.record {
+    background: #191a20;
+    border: 1px solid #292a32;
+    border-radius: 13px;
+    padding: 18px;
+}
+
+.record-header {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.record-title {
+    font-weight: bold;
+    overflow-wrap: anywhere;
+}
+
+.record-date {
+    color: #85858f;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.record-content {
+    background: #101114;
+    padding: 15px;
+    border-radius: 9px;
+    font-family: Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    white-space: pre;
+    overflow-x: auto;
+    max-height: 500px;
+    overflow-y: auto;
+}
+
+.record-image {
+    width: 100%;
+    max-height: 450px;
+    object-fit: contain;
+    border-radius: 9px;
+    margin-bottom: 12px;
+}
+
+.record-actions { margin-top: 13px; }
+
+.empty {
+    text-align: center;
+    color: #777;
+    padding: 40px 10px;
+    background: #191a20;
+    border-radius: 12px;
+}
+
+.file-label {
+    display: block;
+    font-size: 13px;
+    color: #aaa;
+    margin-bottom: 10px;
+}
+
+#app { display: none; }
+
+@media(max-width: 550px) {
+    .container { padding: 17px 11px; }
+    .panel { padding: 16px; }
+    .record-header { flex-direction: column; }
+    .logo { font-size: 24px; }
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<header>
+    <div class="logo">Code<span>Drop</span></div>
+    <div class="status" id="status">Не подключено</div>
+</header>
+
+<!-- АВТОРИЗАЦИЯ -->
+
+<section class="panel" id="authPanel">
+
+    <h2 id="authTitle">Вход в CodeDrop</h2>
+
+    <input id="email" type="email"
+           placeholder="Электронная почта"
+           autocomplete="email">
+
+    <input id="password" type="password"
+           placeholder="Пароль"
+           autocomplete="current-password">
+
+    <div class="actions">
+        <button id="authButton" onclick="login()">Войти</button>
+        <button class="secondary" onclick="register()">Регистрация</button>
+    </div>
+
+    <p class="hint" style="margin-top:15px">
+        Создай аккаунт и используй его на телефоне и компьютере.
+    </p>
+
+    <div id="authMessage"></div>
+
+</section>
+
+<!-- ОСНОВНОЙ САЙТ -->
+
+<main id="app">
+
+    <div class="panel">
+
+        <div class="actions" style="justify-content:space-between;margin-bottom:20px">
+            <h2>Новая запись</h2>
+            <button class="secondary" onclick="logout()">Выйти</button>
+        </div>
+
+        <input id="title" placeholder="Название записи...">
+
+        <textarea id="content"
+            placeholder="Вставь сюда код или текст..."
+            spellcheck="false"></textarea>
+
+        <label class="file-label">Прикрепить изображение</label>
+        <input type="file" id="image" accept="image/*">
+
+        <p class="hint">
+            Максимальный размер изображения — 10 МБ.
+        </p>
+
+        <div class="actions">
+            <button id="sendButton" onclick="sendRecord()">
+                Отправить
+            </button>
+            <button class="secondary" onclick="clearForm()">
+                Очистить
+            </button>
+            <button class="secondary" onclick="loadRecords()">
+                Обновить
+            </button>
+        </div>
+
+        <div id="message"></div>
+
+    </div>
+
+    <h2 style="margin-bottom:15px">Мои записи</h2>
+
+    <div id="records" class="records">
+        <div class="empty">Загрузка...</div>
+    </div>
+
+    <p class="hint" style="margin-top:20px">
+        CodeDrop синхронизирует записи через интернет.
+    </p>
+
+</main>
+
+</div>
+
+<script>
+
+// =====================================
+// НАСТРОЙКИ SUPABASE
+// =====================================
+
+const SUPABASE_URL = "https://xdadzxtaskioohdqhfpt.supabase.co";
+const SUPABASE_KEY = "sb_publishable_TL5skA_YN25FGFBFvml_Vg_BT5g8xPz";
+
+const client = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
+);
+
+let currentUser = null;
+let loadingRecords = false;
+
+// =====================================
+// ВХОД
+// =====================================
+
+function showAuthMessage(text) {
+    document.getElementById("authMessage").textContent = text;
+}
+
+function showMessage(text) {
+    document.getElementById("message").textContent = text;
+}
+
+async function login() {
+
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+
+    if (!email || !password) {
+        showAuthMessage("Заполни почту и пароль.");
+        return;
+    }
+
+    showAuthMessage("Выполняется вход...");
+
+    const { error } = await client.auth.signInWithPassword({
+        email,
+        password
+    });
+
+    if (error) {
+        showAuthMessage(error.message);
+        return;
+    }
+
+    await checkSession();
+}
+
+// =====================================
+// РЕГИСТРАЦИЯ
+// =====================================
+
+async function register() {
+
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+
+    if (!email || !password) {
+        showAuthMessage("Заполни почту и пароль.");
+        return;
+    }
+
+    if (password.length < 8) {
+        showAuthMessage("Пароль должен содержать минимум 8 символов.");
+        return;
+    }
+
+    showAuthMessage("Создание аккаунта...");
+
+    const { data, error } = await client.auth.signUp({
+        email,
+        password
+    });
+
+    if (error) {
+        showAuthMessage(error.message);
+        return;
+    }
+
+    if (!data.session) {
+        showAuthMessage(
+            "Аккаунт создан! Проверь почту и подтверди регистрацию."
+        );
+        return;
+    }
+
+    await checkSession();
+}
+
+// =====================================
+// ПРОВЕРКА АККАУНТА
+// =====================================
+
+async function checkSession() {
+
+    const { data, error } = await client.auth.getSession();
+
+    if (error) {
+        showAuthMessage(error.message);
+        return;
+    }
+
+    currentUser = data.session?.user || null;
+
+    if (currentUser) {
+
+        document.getElementById("authPanel").style.display = "none";
+        document.getElementById("app").style.display = "block";
+
+        document.getElementById("status").textContent =
+            "● " + currentUser.email;
+
+        await loadRecords();
+
+    } else {
+
+        document.getElementById("authPanel").style.display = "block";
+        document.getElementById("app").style.display = "none";
+
+        document.getElementById("status").textContent = "Не подключено";
+    }
+}
+
+// =====================================
+// ВЫХОД
+// =====================================
+
+async function logout() {
+
+    const { error } = await client.auth.signOut();
+
+    if (error) {
+        showMessage(error.message);
+        return;
+    }
+
+    currentUser = null;
+    await checkSession();
+}
+
+// =====================================
+// ОТПРАВКА ИЗОБРАЖЕНИЙ
+// =====================================
+
+async function uploadImage(file) {
+
+    if (!file.type.startsWith("image/")) {
+        throw new Error("Выбери изображение.");
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+        throw new Error("Изображение больше 10 МБ.");
+    }
+
+    const extension = file.name.split(".").pop()
+        .replace(/[^a-zA-Z0-9]/g, "")
+        .toLowerCase() || "jpg";
+
+    const path =
+        currentUser.id + "/" +
+        crypto.randomUUID() + "." + extension;
+
+    const { error } = await client.storage
+        .from("codedrop-images")
+        .upload(path, file, {
+            contentType: file.type,
+            upsert: false
+        });
+
+    if (error) throw error;
+
+    return path;
+}
+
+// =====================================
+// ОТПРАВКА ЗАПИСИ
+// =====================================
+
+async function sendRecord() {
+
+    if (!currentUser) return;
+
+    const title = document.getElementById("title").value.trim();
+    const content = document.getElementById("content").value;
+    const file = document.getElementById("image").files[0];
+
+    if (!content.trim() && !file) {
+        alert("Добавь код, текст или изображение.");
+        return;
+    }
+
+    const button = document.getElementById("sendButton");
+
+    button.disabled = true;
+
+    try {
+
+        showMessage("Подготовка записи...");
+
+        let imagePath = null;
+
+        if (file) {
+            imagePath = await uploadImage(file);
+        }
+
+        showMessage("Отправка на сервер...");
+
+        const { error } = await client
+            .from("records")
+            .insert({
+                user_id: currentUser.id,
+                title: title || "Без названия",
+                content: content,
+                image: imagePath
+            });
+
+        if (error) {
+            if (imagePath) {
+                await client.storage
+                    .from("codedrop-images")
+                    .remove([imagePath]);
+            }
+
+            throw error;
+        }
+
+        clearForm();
+
+        showMessage("Запись успешно отправлена!");
+
+        await loadRecords();
+
+    } catch (error) {
+
+        showMessage("Ошибка: " + error.message);
+
+    } finally {
+
+        button.disabled = false;
+
+    }
+}
+
+// =====================================
+// ЗАГРУЗКА ЗАПИСЕЙ
+// =====================================
+
+async function loadRecords() {
+
+    if (!currentUser || loadingRecords) return;
+
+    loadingRecords = true;
+
+    const container = document.getElementById("records");
+
+    try {
+
+        const { data, error } = await client
+            .from("records")
+            .select("*")
+            .eq("user_id", currentUser.id)
+            .order("created_at", { ascending: false });
+
+        if (error) throw error;
+
+        container.replaceChildren();
+
+        if (!data || data.length === 0) {
+
+            container.innerHTML =
+                '<div class="empty">Пока записей нет. Отправь свой первый код!</div>';
+
+            return;
+        }
+
+        for (const record of data) {
+
+            const card = document.createElement("article");
+            card.className = "record";
+
+            const header = document.createElement("div");
+            header.className = "record-header";
+
+            const title = document.createElement("div");
+            title.className = "record-title";
+            title.textContent = record.title;
+
+            const date = document.createElement("div");
+            date.className = "record-date";
+            date.textContent = new Date(
+                record.created_at
+            ).toLocaleString("ru-RU");
+
+            header.append(title, date);
+            card.append(header);
+
+            // КАРТИНКА
+
+            if (record.image) {
+
+                const { data: signed, error: imageError } =
+                    await client.storage
+                        .from("codedrop-images")
+                        .createSignedUrl(record.image, 3600);
+
+                if (!imageError && signed?.signedUrl) {
+
+                    const img = document.createElement("img");
+
+                    img.className = "record-image";
+                    img.src = signed.signedUrl;
+                    img.alt = "Изображение";
+
+                    card.append(img);
+                }
+            }
+
+            // ТЕКСТ ИЛИ КОД
+
+            if (record.content) {
+
+                const text = document.createElement("pre");
+
+                text.className = "record-content";
+                text.textContent = record.content;
+
+                card.append(text);
+            }
+
+            const buttons = document.createElement("div");
+            buttons.className = "record-actions";
+
+            // КОПИРОВАНИЕ
+
+            if (record.content) {
+
+                const copy = document.createElement("button");
+
+                copy.textContent = "Копировать";
+
+                copy.onclick = async () => {
+
+                    try {
+
+                        await navigator.clipboard.writeText(
+                            record.content
+                        );
+
+                        copy.textContent = "Скопировано!";
+
+                        setTimeout(() => {
+                            copy.textContent = "Копировать";
+                        }, 1500);
+
+                    } catch {
+                        alert("Не удалось скопировать.");
+                    }
+                };
+
+                buttons.append(copy);
+            }
+
+            // УДАЛЕНИЕ
+
+            const remove = document.createElement("button");
+
+            remove.className = "delete";
+            remove.textContent = "Удалить";
+
+            remove.onclick = async () => {
+
+                if (!confirm("Удалить запись?")) return;
+
+                remove.disabled = true;
+
+                try {
+
+                    const { error } = await client
+                        .from("records")
+                        .delete()
+                        .eq("id", record.id)
+                        .eq("user_id", currentUser.id);
+
+                    if (error) throw error;
+
+                    if (record.image) {
+
+                        const { error: storageError } =
+                            await client.storage
+                                .from("codedrop-images")
+                                .remove([record.image]);
+
+                        if (storageError) {
+                            console.error(storageError);
+                        }
+                    }
+
+                    await loadRecords();
+
+                } catch (error) {
+
+                    alert("Ошибка удаления: " + error.message);
+                    remove.disabled = false;
+
+                }
+            };
+
+            buttons.append(remove);
+            card.append(buttons);
+
+            container.append(card);
+        }
+
+    } catch (error) {
+
+        container.innerHTML =
+            '<div class="empty">Ошибка загрузки: ' +
+            escapeHTML(error.message) +
+            '</div>';
+
+    } finally {
+
+        loadingRecords = false;
+
+    }
+}
+
+// =====================================
+// ЗАЩИТА ОТОБРАЖЕНИЯ ОШИБОК
+// =====================================
+
+function escapeHTML(text) {
+
+    return String(text).replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+    })[char]);
+}
+
+// =====================================
+// ОЧИСТКА ФОРМЫ
+// =====================================
+
+function clearForm() {
+
+    document.getElementById("title").value = "";
+    document.getElementById("content").value = "";
+    document.getElementById("image").value = "";
+
+}
+
+// =====================================
+// АВТОМАТИЧЕСКОЕ ОБНОВЛЕНИЕ
+// =====================================
+
+setInterval(() => {
+
+    if (currentUser) {
+        loadRecords();
+    }
+
+}, 5000);
+
+// =====================================
+// СТАРТ
+// =====================================
+
+client.auth.onAuthStateChange((event, session) => {
+
+    if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
+        currentUser = session?.user || null;
+
+        checkSession();
+    }
+
+});
+
+checkSession();
+
+</script>
+
+</body>
+</html>
