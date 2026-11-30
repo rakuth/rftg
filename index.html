@@ -624,7 +624,8 @@ button:disabled{opacity:.5;cursor:wait}
      ATTACHMENT / ИЗОБРАЖЕНИЕ
     </label>
 
-    <input type="file" id="image" accept="image/*">
+  <input type="file" id="image"
+accept="image/*,.exe,application/octet-stream">
 
     <p class="hint">
      Максимальный размер изображения — 10 МБ.
@@ -914,28 +915,31 @@ async function logout() {
 // ОТПРАВКА ИЗОБРАЖЕНИЙ
 // =====================================
 
-async function uploadImage(file) {
-
-    if (!file.type.startsWith("image/")) {
-        throw new Error("Выбери изображение.");
-    }
+async function uploadFile(file) {
 
     if (file.size > 10 * 1024 * 1024) {
-        throw new Error("Изображение больше 10 МБ.");
+        throw new Error("Максимальный размер файла — 10 МБ.");
     }
 
-    const extension = file.name.split(".").pop()
-        .replace(/[^a-zA-Z0-9]/g, "")
-        .toLowerCase() || "jpg";
+    const extension = file.name.split(".").pop().toLowerCase();
+
+    const isExe = extension === "exe";
+    const isImage = file.type.startsWith("image/");
+
+    if (!isExe && !isImage) {
+        throw new Error("Разрешены только изображения и EXE-файлы.");
+    }
+
+    const safeExtension = extension.replace(/[^a-z0-9]/g, "");
 
     const path =
         currentUser.id + "/" +
-        crypto.randomUUID() + "." + extension;
+        crypto.randomUUID() + "." + safeExtension;
 
     const { error } = await client.storage
         .from("codedrop-images")
         .upload(path, file, {
-            contentType: file.type,
+            contentType: file.type || "application/octet-stream",
             upsert: false
         });
 
@@ -943,6 +947,7 @@ async function uploadImage(file) {
 
     return path;
 }
+
 
 // =====================================
 // ОТПРАВКА ЗАПИСИ
@@ -957,7 +962,7 @@ async function sendRecord() {
     const file = document.getElementById("image").files[0];
 
     if (!content.trim() && !file) {
-        alert("Добавь код, текст или изображение.");
+        alert("Добавь код, текст или файл.");
         return;
     }
 
@@ -965,14 +970,14 @@ async function sendRecord() {
 
     button.disabled = true;
 
+    let filePath = null;
+
     try {
 
         showMessage("Подготовка записи...");
 
-        let imagePath = null;
-
         if (file) {
-            imagePath = await uploadImage(file);
+            filePath = await uploadFile(file);
         }
 
         showMessage("Отправка на сервер...");
@@ -983,18 +988,10 @@ async function sendRecord() {
                 user_id: currentUser.id,
                 title: title || "Без названия",
                 content: content,
-                image: imagePath
+                image: filePath
             });
 
-        if (error) {
-            if (imagePath) {
-                await client.storage
-                    .from("codedrop-images")
-                    .remove([imagePath]);
-            }
-
-            throw error;
-        }
+        if (error) throw error;
 
         clearForm();
 
@@ -1003,6 +1000,12 @@ async function sendRecord() {
         await loadRecords();
 
     } catch (error) {
+
+        if (filePath) {
+            await client.storage
+                .from("codedrop-images")
+                .remove([filePath]);
+        }
 
         showMessage("Ошибка: " + error.message);
 
@@ -1068,24 +1071,97 @@ async function loadRecords() {
 
             // КАРТИНКА
 
-            if (record.image) {
+            
+// ПРИКРЕПЛЁННЫЙ ФАЙЛ
 
-                const { data: signed, error: imageError } =
-                    await client.storage
-                        .from("codedrop-images")
-                        .createSignedUrl(record.image, 3600);
+if (record.image) {
 
-                if (!imageError && signed?.signedUrl) {
+    const extension = record.image
+        .split(".").pop().toLowerCase();
 
-                    const img = document.createElement("img");
+    const isExe = extension === "exe";
 
-                    img.className = "record-image";
-                    img.src = signed.signedUrl;
-                    img.alt = "Изображение";
+    const { data: signed, error: fileError } =
+        await client.storage
+            .from("codedrop-images")
+            .createSignedUrl(record.image, 3600);
 
-                    card.append(img);
-                }
-            }
+    if (!fileError && signed?.signedUrl) {
+
+        if (isExe) {
+
+            const fileCard = document.createElement("div");
+
+            fileCard.style.cssText = `
+                background:var(--input);
+                border:1px solid var(--border);
+                border-radius:10px;
+                padding:16px;
+                display:flex;
+                align-items:center;
+                justify-content:space-between;
+                gap:12px;
+                margin-bottom:13px;
+                flex-wrap:wrap;
+            `;
+
+            const fileInfo = document.createElement("div");
+
+            const fileName = document.createElement("div");
+            fileName.textContent =
+                record.title || "Приложение.exe";
+
+            fileName.style.cssText = `
+                font-weight:700;
+                font-size:13px;
+                color:var(--text);
+            `;
+
+            const fileType = document.createElement("div");
+            fileType.textContent = "EXE FILE · ФАЙЛ";
+
+            fileType.style.cssText = `
+                font-size:10px;
+                color:var(--muted);
+                margin-top:6px;
+            `;
+
+            fileInfo.append(fileName, fileType);
+
+            const download = document.createElement("a");
+
+            download.href = signed.signedUrl;
+            download.download = "RAKUTH-file.exe";
+            download.textContent = "Скачать ↓";
+
+            download.style.cssText = `
+                display:inline-block;
+                background:var(--accent);
+                color:var(--accent-text);
+                padding:10px 15px;
+                border-radius:8px;
+                font-size:11px;
+                font-weight:700;
+                text-decoration:none;
+            `;
+
+            fileCard.append(fileInfo, download);
+
+            card.append(fileCard);
+
+        } else {
+
+            const img = document.createElement("img");
+
+            img.className = "record-image";
+            img.src = signed.signedUrl;
+            img.alt = "Изображение";
+
+            card.append(img);
+        }
+    }
+}
+
 
             // ТЕКСТ ИЛИ КОД
 
